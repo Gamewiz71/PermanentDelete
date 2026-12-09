@@ -1,0 +1,43 @@
+name: Android build and tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and test standalone storage engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          javac --release 17 -Xlint:all -Werror -d "$RUNNER_TEMP/engine" app/src/main/java/com/permanentdelete/app/WipeEngine.java tests/*.java
+          java -cp "$RUNNER_TEMP/engine" com.permanentdelete.app.WipeEngineTest
+          java -cp "$RUNNER_TEMP/engine" com.permanentdelete.app.ExtendedWipeEngineTest
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile APK and run Android lint
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Collect APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk PermanentDelete-1.1.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PermanentDelete-1.1
+          path: PermanentDelete-1.1.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-lint-report
+          path: app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
