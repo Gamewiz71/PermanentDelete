@@ -13,7 +13,8 @@ import android.widget.*;
 
 public final class MainActivity extends Activity {
     private final int BG=0xff0e161b, PANEL=0xff19262d, WHITE=0xffedf7f5, MUTED=0xffa9bdc0, MINT=0xff62e6bd;
-    private TextView space, progressText, state;
+    private TextView space, progressText, state, metrics, health, lastRun;
+    private Button trial;
     private ProgressBar progress;
     private Button start,stop,clean;
     private Handler handler;
@@ -30,14 +31,19 @@ public final class MainActivity extends Activity {
         scroll.addView(root);setContentView(scroll);
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(dp(22),dp(24)+insets.getSystemWindowInsetTop(),dp(22),dp(30)+insets.getSystemWindowInsetBottom());return insets;});
         add(root,text("PermanentDelete",30,WHITE,true),0);
-        add(root,text("FREE-SPACE PRIVACY  /  v1.1",12,MINT,true),6);
+        add(root,text("FREE-SPACE PRIVACY  /  v1.2",12,MINT,true),6);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(18),dp(18),dp(18),dp(18));panel.setBackground(bg(PANEL));add(root,panel,24);
         add(panel,text("Internal storage",16,WHITE,true),0);
         space=text("Reading storage…",15,MUTED,false);add(panel,space,12);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));add(panel,progress,18);
         progressText=text("0.00 GiB written",16,WHITE,true);add(panel,progressText,12);
         state=text("Ready",14,MUTED,false);add(panel,state,8);
+        metrics=text("Speed and time appear during a pass",14,MUTED,false);add(panel,metrics,8);
+        health=text("Checking battery and temperature…",14,MUTED,false);add(panel,health,8);
+        lastRun=text("",14,MUTED,false);add(panel,lastRun,8);
         start=button("Start free-space pass",MINT,BG);add(root,start,20);
+        trial=button("Run a 256 MiB trial",PANEL,WHITE);add(root,trial,10);
+        trial.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Run a small storage trial?").setMessage("Writes at most 256 MiB of temporary data and releases it. This checks basic operation, not data erasure.").setNegativeButton("Cancel",null).setPositiveButton("Run trial",(d,w)->launch(WipeService.TRIAL)).show());
         stop=button("Stop and release space",PANEL,WHITE);add(root,stop,10);
         clean=button("Recover temporary space",PANEL,WHITE);add(root,clean,10);
         add(root,text("What this does",17,WHITE,true),24);
@@ -50,18 +56,25 @@ public final class MainActivity extends Activity {
     }
     private void launch(String action){
         if(WipeService.pending || WipeService.running) return;
+        if(!WipeService.CLEAN.equals(action) && WipeService.safetyIssue(this)!=null){WipeService.status=WipeService.safetyIssue(this);refresh();return;}
         WipeService.pending=true;
         try{startForegroundService(new Intent(this,WipeService.class).setAction(action));}catch(RuntimeException e){WipeService.pending=false;WipeService.status="Could not start service: "+e.getClass().getSimpleName();}refresh();
     }
     private void refresh(){
+        String issue=WipeService.safetyIssue(this);
+        health.setText(issue==null?"Battery and thermal checks: ready":issue);
+        lastRun.setText(getSharedPreferences("summary",MODE_PRIVATE).getString("last","No previous operation recorded"));
         long free,total,reserve;
-        try { free=WipeService.free(this);total=WipeService.total(this);reserve=WipeService.reserve(this); } catch(RuntimeException e) {space.setText("Storage information unavailable");start.setEnabled(false);stop.setEnabled(WipeService.running);clean.setEnabled(!WipeService.running&&!WipeService.pending);return;}
+        try { free=WipeService.free(this);total=WipeService.total(this);reserve=WipeService.reserve(this); } catch(RuntimeException e) {space.setText("Storage information unavailable");start.setEnabled(false);trial.setEnabled(false);stop.setEnabled(WipeService.running);clean.setEnabled(!WipeService.running&&!WipeService.pending);return;}
         space.setText("Total: "+WipeService.size(total)+"\nAvailable now: "+WipeService.size(free)+"\nSafety reserve: "+WipeService.size(reserve)+"\nAvailable above reserve: "+WipeService.size(Math.max(0,free-reserve)));
         long w=WipeService.written,t=WipeService.target;
         progress.setProgress(t>0?(int)Math.min(1000,1000.0*w/t):0);
         progressText.setText(WipeService.size(w)+" written"+(t>0?" / "+WipeService.size(t):""));
         state.setText(WipeService.pending?"Starting…":WipeService.stopping&&WipeService.running?"Stopping; temporary files will be removed…":WipeService.status);
-        start.setEnabled(!WipeService.running&&!WipeService.pending&&free>reserve);stop.setEnabled(WipeService.running&&!WipeService.stopping);clean.setEnabled(!WipeService.running&&!WipeService.pending);
+        long elapsed=Math.max(1,SystemClock.elapsedRealtime()-WipeService.startedAt);
+        double speed=w*1000.0/elapsed/WipeEngine.MIB;
+        metrics.setText(WipeService.running&&w>0?String.format(java.util.Locale.US,"%.1f MiB/s average · approx. %.0f min remaining",speed,Math.max(0,t-w)/(Math.max(.001,speed)*WipeEngine.MIB*60)):"Speed and time appear during a pass");
+        start.setEnabled(!WipeService.running&&!WipeService.pending&&free>reserve&&issue==null);trial.setEnabled(start.isEnabled());trial.setAlpha(trial.isEnabled()?1f:.4f);stop.setEnabled(WipeService.running&&!WipeService.stopping);clean.setEnabled(!WipeService.running&&!WipeService.pending);
         start.setAlpha(start.isEnabled()?1f:.4f);stop.setAlpha(stop.isEnabled()?1f:.4f);clean.setAlpha(clean.isEnabled()?1f:.4f);
     }
     @Override protected void onResume(){super.onResume();handler.post(refreshTask);if(!WipeService.running&&!WipeService.pending&&WipeService.hasTemporaryFiles(this)) launch(WipeService.CLEAN);}

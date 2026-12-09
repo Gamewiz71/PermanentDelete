@@ -1,8 +1,14 @@
-# PermanentDelete 1.1
+# PermanentDelete 1.2
 Native Android source project, Java, no external runtime libraries, no network permission, no ads, no root. Android 8+ (min API 26); compiled configuration API 35. Intended to be compatible with newer Android versions, not tested on a phone.
 
 ## Build
-Open this directory as an existing Gradle project in Android Studio or a compatible Android build environment (JDK 17, Android SDK Platform 35, Gradle 8.9, Android Gradle Plugin 8.7.3). Sync, then Build > Build APK(s), or run `gradle :app:assembleDebug` from the project directory using an installed Gradle 8.9. The output is `app/build/outputs/apk/debug/app-debug.apk`; you may rename it to PermanentDelete-1.1.apk. Gradle wrapper is not bundled. First build may need network access to download Gradle/plugin dependencies. APK not built in the creation environment because the Android SDK and Gradle are missing.
+Open this directory as an existing Gradle project in Android Studio or a compatible Android build environment (JDK 17, Android SDK Platform 35, Gradle 8.9, Android Gradle Plugin 8.7.3). Sync, then Build > Build APK(s), or run `gradle :app:assembleDebug` from the project directory using an installed Gradle 8.9. The output is `app/build/outputs/apk/debug/app-debug.apk`; you may rename it to PermanentDelete-1.2.apk. Gradle wrapper is not bundled. First build may need network access to download Gradle/plugin dependencies. APK not built in the creation environment because the Android SDK and Gradle are missing.
+
+## What's new in 1.2
+- 256 MiB bounded trial to test basic operation before a larger pass.
+- Battery minimum 20%, battery temperature guard at 45°C, Android severe thermal warning guard (API 29+). Safety checks repeat during operation and stop with cleanup if a warning occurs.
+- Average write speed, estimated remaining time and local last-operation summary. The summary records logical bytes, not verified erasure. No telemetry.
+- CI Android SDK setup repaired; build and device verification remain pending.
 
 ## Use
 Back up important files. Start one pass, keep the phone charged, and avoid other storage-heavy activity. The app writes random bytes in its private no-backup directory, checking available storage every MiB, then releases the temporary files. A foreground notification and stop action are provided. The safety reserve is the larger of 5 GiB or 10% of the data volume plus 64 MiB. This is a best-effort reserve, not an absolute guarantee against concurrent writes by other apps. If Android kills the process, reopening the app attempts to recover its temporary files. If that fails, use Recover temporary space or clear the app's storage in Android settings. This removes the app's own data only. Android may automatically evict other apps' caches under storage pressure.

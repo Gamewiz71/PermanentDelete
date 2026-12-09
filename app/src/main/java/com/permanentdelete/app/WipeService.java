@@ -7,12 +7,14 @@ import java.io.File;
 import java.util.Locale;
 
 public final class WipeService extends Service {
-    static final String START="start", STOP="stop", CLEAN="clean";
+    static final String START="start", STOP="stop", CLEAN="clean", TRIAL="trial";
     static final String CHANNEL="overwrite_progress";
     static volatile boolean running, stopping, pending;
     private static WipeService owner;
     private boolean destroyed;
-    static volatile long written, target;
+    static volatile long written, target, startedAt;
+    private long lastSafetyCheck;
+    private String safetyStop;
     static volatile String status="Ready";
     private volatile Thread worker;
     private PowerManager.WakeLock lock;
@@ -22,6 +24,30 @@ public final class WipeService extends Service {
     static long total(Context c) { return new StatFs(c.getFilesDir().getAbsolutePath()).getTotalBytes(); }
     static long reserve(Context c) { return WipeEngine.reserve(total(c)) + 64 * WipeEngine.MIB; }
     static String size(long n) { return String.format(Locale.US,"%.2f GiB", n/(double)WipeEngine.GIB); }
+    static String safetyIssue(Context c) {
+        try {
+            Intent battery=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if(battery==null) return "Battery status unavailable";
+            int level=battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1), scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
+            if(level<0 || scale<=0) return "Battery status unavailable";
+            if(level*100.0/scale<20) return "Charge battery to at least 20%";
+            int temp=battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
+            if(temp>=450) return "Battery too warm — allow phone to cool";
+            if(Build.VERSION.SDK_INT>=29 && c.getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE)
+                return "Device thermal warning — allow phone to cool";
+            return null;
+        } catch(RuntimeException e) { return "Device safety status unavailable"; }
+    }
+    private boolean shouldStop() {
+        if(stopping) return true;
+        long now=SystemClock.elapsedRealtime();
+        if(now-lastSafetyCheck>=1000 || lastSafetyCheck==0) {
+            lastSafetyCheck=now;
+            safetyStop=safetyIssue(this);
+            if(safetyStop!=null) stopping=true;
+        }
+        return stopping;
+    }
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm=getSystemService(NotificationManager.class);
@@ -31,20 +57,21 @@ public final class WipeService extends Service {
         String action=i==null?null:i.getAction();
         pending=false;
         if (STOP.equals(action)) { stopping=true; if (!running) stopSelf(); return START_NOT_STICKY; }
-        if (!START.equals(action) && !CLEAN.equals(action)) { if(!running) stopSelf(); return START_NOT_STICKY; }
+        if (!START.equals(action) && !CLEAN.equals(action) && !TRIAL.equals(action)) { if(!running) stopSelf(); return START_NOT_STICKY; }
         if (running) { if (owner != this) stopSelf(); return START_NOT_STICKY; }
-        owner=this; running=true; stopping=false; written=0; target=0; status="Preparing…";
+        owner=this; running=true; stopping=false; written=0; target=0; startedAt=SystemClock.elapsedRealtime(); lastSafetyCheck=0; safetyStop=null; status="Preparing…";
         try {
             startForeground(10,notification());
             lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"PermanentDelete:storage");
             lock.setReferenceCounted(false); lock.acquire(5L*60*60*1000);
             final boolean cleanOnly=CLEAN.equals(action);
+            final boolean trial=TRIAL.equals(action);
             worker=new Thread(() -> {
                 try {
                     if(cleanOnly) { status=WipeEngine.cleanup(folder(this))?"Temporary files removed":"Cleanup incomplete — try again"; }
                     else {
                         status="Writing temporary data…";
-                        WipeEngine.Result result=WipeEngine.run(folder(this),()->free(this),reserve(this),Long.MAX_VALUE,()->stopping,(w,t)->{
+                        WipeEngine.Result result=WipeEngine.run(folder(this),()->free(this),reserve(this),trial?256*WipeEngine.MIB:Long.MAX_VALUE,this::shouldStop,(w,t)->{
                             written=w; target=t;
                             long now=SystemClock.elapsedRealtime();
                             if(!stopping && now-lastNotification>1000) { lastNotification=now; try { getSystemService(NotificationManager.class).notify(10,notification()); } catch(RuntimeException ignored) {} }
@@ -52,9 +79,10 @@ public final class WipeService extends Service {
                         written=result.written; target=result.target;
                         if(!result.cleaned) status="Cleanup incomplete — tap Recover temporary space";
                         else if(result.error!=null) status=result.error+". Temporary files removed.";
-                        else if(result.cancelled) status="Cancelled. Temporary files removed.";
+                        else if(result.cancelled) status=(safetyStop==null?"Cancelled":safetyStop)+". Temporary files removed.";
                         else if(result.target==0) status="Not enough free storage above the safety reserve.";
-                        else status="Pass finished. Temporary files removed.";
+                        else status=(trial?"Trial finished":"Pass finished")+". Temporary files removed.";
+                        getSharedPreferences("summary",MODE_PRIVATE).edit().putString("last",(trial?"Trial: ":"Last pass: ")+size(written)+" / "+size(target)+" · "+status+" · Logical writes only; physical erasure not verified.").apply();
                     }
                 } catch(RuntimeException e) { status="Operation stopped: "+e.getClass().getSimpleName(); }
                 finally {
