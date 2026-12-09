@@ -62,7 +62,7 @@ public final class WipeService extends Service {
         owner=this; running=true; stopping=false; written=0; target=0; startedAt=SystemClock.elapsedRealtime(); lastSafetyCheck=0; safetyStop=null; status="Preparing…";
         try {
             startForeground(10,notification());
-            lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"PermanentDelete:storage");
+            lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"TraceLess:storage");
             lock.setReferenceCounted(false); lock.acquire(5L*60*60*1000);
             final boolean cleanOnly=CLEAN.equals(action);
             final boolean trial=TRIAL.equals(action);
@@ -107,7 +107,7 @@ public final class WipeService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,WipeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         int pct=target>0?(int)Math.min(100,100.0*written/target):0;
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(com.permanentdelete.app.R.drawable.ic_shield).setContentTitle("PermanentDelete")
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(com.permanentdelete.app.R.drawable.ic_shield).setContentTitle("TraceLess")
             .setContentText(stopping?"Stopping and releasing storage":size(written)+" written · "+status)
             .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).setProgress(100,pct,target==0)
             .addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();

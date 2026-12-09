@@ -30,8 +30,8 @@ public final class MainActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(22),dp(24),dp(22),dp(30));
         scroll.addView(root);setContentView(scroll);
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(dp(22),dp(24)+insets.getSystemWindowInsetTop(),dp(22),dp(30)+insets.getSystemWindowInsetBottom());return insets;});
-        add(root,text("PermanentDelete",30,WHITE,true),0);
-        add(root,text("FREE-SPACE PRIVACY  /  v1.2",12,MINT,true),6);
+        add(root,text("TraceLess",30,WHITE,true),0);
+        add(root,text("FREE-SPACE PRIVACY  /  v1.2.1",12,MINT,true),6);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(18),dp(18),dp(18),dp(18));panel.setBackground(bg(PANEL));add(root,panel,24);
         add(panel,text("Internal storage",16,WHITE,true),0);
         space=text("Reading storage…",15,MUTED,false);add(panel,space,12);
