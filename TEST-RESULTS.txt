@@ -1,0 +1,56 @@
+PASS: 6 checks (normal write, unrelated file protection, cancellation, low storage, stale cleanup, reserve calculation)
+PASS: minimum reserve
+PASS: large volume reserve
+PASS: invalid negative free space fails closed
+PASS: large values do not overflow
+PASS: exact reserve boundary
+PASS: zero write limit
+PASS: negative limit rejected
+PASS: negative reserve rejected
+PASS: actual file size, partial final chunk and cleanup
+PASS: cancel before first write
+PASS: cancel during writing
+PASS: space falls during random buffer generation
+PASS: storage query exception
+PASS: exception after write cleans up
+PASS: interrupted run recovery before next pass
+PASS: never recursively delete folders
+PASS: symlink cleanup leaves target untouched
+PASS: reject symlink temporary root
+PASS: reject file as temporary root
+PASS: unrelated file byte-for-byte unchanged
+PASS: cleanup missing folder is safe
+PASS: 257 MiB actual write crosses file rollover boundary
+PASS: all rollover files removed
+TOTAL: 23 extended checks passed
+PASS: 6 checks (normal write, unrelated file protection, cancellation, low storage, stale cleanup, reserve calculation)
+TOTAL: 23 extended checks passed
+PASS: 6 checks (normal write, unrelated file protection, cancellation, low storage, stale cleanup, reserve calculation)
+TOTAL: 23 extended checks passed
+
+Rename verification (PermanentDelete 1.1):
+PASS: 6 checks (normal write, unrelated file protection, cancellation, low storage, stale cleanup, reserve calculation)
+PASS: minimum reserve
+PASS: large volume reserve
+PASS: invalid negative free space fails closed
+PASS: large values do not overflow
+PASS: exact reserve boundary
+PASS: zero write limit
+PASS: negative limit rejected
+PASS: negative reserve rejected
+PASS: actual file size, partial final chunk and cleanup
+PASS: cancel before first write
+PASS: cancel during writing
+PASS: space falls during random buffer generation
+PASS: storage query exception
+PASS: exception after write cleans up
+PASS: interrupted run recovery before next pass
+PASS: never recursively delete folders
+PASS: symlink cleanup leaves target untouched
+PASS: reject symlink temporary root
+PASS: reject file as temporary root
+PASS: unrelated file byte-for-byte unchanged
+PASS: cleanup missing folder is safe
+PASS: 257 MiB actual write crosses file rollover boundary
+PASS: all rollover files removed
+TOTAL: 23 extended checks passed
