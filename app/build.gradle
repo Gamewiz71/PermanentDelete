@@ -2,6 +2,22 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.permanentdelete.app'
     compileSdk 35
-    defaultConfig { applicationId 'com.permanentdelete.app'; minSdk 26; targetSdk 35; versionCode 4; versionName '1.2.1' }
+    defaultConfig { applicationId 'com.permanentdelete.app'; minSdk 26; targetSdk 35; versionCode 5; versionName '2.0' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    def keyPath = System.getenv('TRACELESS_KEYSTORE')
+    if (keyPath) {
+        signingConfigs {
+            stableRelease {
+                storeFile file(keyPath)
+                storePassword System.getenv('TRACELESS_STORE_PASSWORD')
+                keyAlias System.getenv('TRACELESS_KEY_ALIAS')
+                keyPassword System.getenv('TRACELESS_KEY_PASSWORD')
+            }
+        }
+        buildTypes { release { signingConfig signingConfigs.stableRelease } }
+    }
+}
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
 }

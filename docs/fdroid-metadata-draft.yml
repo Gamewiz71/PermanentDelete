@@ -1,0 +1,11 @@
+Categories:
+  - Security
+License: MIT
+SourceCode: https://github.com/Gamewiz71/PermanentDelete
+IssueTracker: https://github.com/Gamewiz71/PermanentDelete/issues
+RepoType: git
+Repo: https://github.com/Gamewiz71/PermanentDelete.git
+# Draft only. Add reviewed immutable release commit/tag and build recipe
+# after CI, signing, reproducibility and device validation.
+AutoUpdateMode: None
+UpdateCheckMode: None

@@ -24,6 +24,25 @@ public final class WipeService extends Service {
     static long total(Context c) { return new StatFs(c.getFilesDir().getAbsolutePath()).getTotalBytes(); }
     static long reserve(Context c) { return WipeEngine.reserve(total(c)) + 64 * WipeEngine.MIB; }
     static String size(long n) { return String.format(Locale.US,"%.2f GiB", n/(double)WipeEngine.GIB); }
+    static int batteryPercent(Context c) {
+        try { Intent b=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if(b==null)return -1; int l=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
+            return l<0||scale<=0?-1:(int)Math.min(100,l*100L/scale);
+        }catch(RuntimeException e){return -1;}
+    }
+    static int batteryTemp(Context c) {
+        try {Intent b=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));return b==null?Integer.MIN_VALUE:b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);}
+        catch(RuntimeException e){return Integer.MIN_VALUE;}
+    }
+    static boolean cleanupVerified(Context c) {
+        File dir=folder(c);
+        if(!java.nio.file.Files.exists(dir.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))return true;
+        if(java.nio.file.Files.isSymbolicLink(dir.toPath())||!dir.isDirectory())return false;
+        File[] list=dir.listFiles();
+        if(list==null)return false;
+        for(File f:list)if(WipeEngine.owned(f))return false;
+        return true;
+    }
     static String safetyIssue(Context c) {
         try {
             Intent battery=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -31,7 +50,8 @@ public final class WipeService extends Service {
             int level=battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1), scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
             if(level<0 || scale<=0) return "Battery status unavailable";
             if(level*100.0/scale<20) return "Charge battery to at least 20%";
-            int temp=battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
+            int temp=battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);
+            if(temp==Integer.MIN_VALUE)return "Battery temperature unavailable";
             if(temp>=450) return "Battery too warm — allow phone to cool";
             if(Build.VERSION.SDK_INT>=29 && c.getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE)
                 return "Device thermal warning — allow phone to cool";
@@ -66,18 +86,23 @@ public final class WipeService extends Service {
             lock.setReferenceCounted(false); lock.acquire(5L*60*60*1000);
             final boolean cleanOnly=CLEAN.equals(action);
             final boolean trial=TRIAL.equals(action);
+            final boolean gentle=AppSettings.gentle(this);
             worker=new Thread(() -> {
+                boolean cleanVerified=false;
                 try {
-                    if(cleanOnly) { status=WipeEngine.cleanup(folder(this))?"Temporary files removed":"Cleanup incomplete — try again"; }
+                    OperationHistory.begin(this,cleanOnly?"Recovery":trial?"Diagnostic trial":"Free-space pass",batteryPercent(this));
+                    if(cleanOnly) { cleanVerified=WipeEngine.cleanup(folder(this))&&cleanupVerified(this); status=cleanVerified?"Temporary file cleanup verified":"Cleanup incomplete — try again"; }
                     else {
                         status="Writing temporary data…";
                         WipeEngine.Result result=WipeEngine.run(folder(this),()->free(this),reserve(this),trial?256*WipeEngine.MIB:Long.MAX_VALUE,this::shouldStop,(w,t)->{
                             written=w; target=t;
+                            if(gentle && w>0 && !stopping) SystemClock.sleep(25);
                             long now=SystemClock.elapsedRealtime();
                             if(!stopping && now-lastNotification>1000) { lastNotification=now; try { getSystemService(NotificationManager.class).notify(10,notification()); } catch(RuntimeException ignored) {} }
                         });
                         written=result.written; target=result.target;
-                        if(!result.cleaned) status="Cleanup incomplete — tap Recover temporary space";
+                        cleanVerified=result.cleaned&&cleanupVerified(this);
+                        if(!cleanVerified) status="Cleanup incomplete — tap Emergency recovery";
                         else if(result.error!=null) status=result.error+". Temporary files removed.";
                         else if(result.cancelled) status=(safetyStop==null?"Cancelled":safetyStop)+". Temporary files removed.";
                         else if(result.target==0) status="Not enough free storage above the safety reserve.";
@@ -86,6 +111,7 @@ public final class WipeService extends Service {
                     }
                 } catch(RuntimeException e) { status="Operation stopped: "+e.getClass().getSimpleName(); }
                 finally {
+                    try { OperationHistory.finish(this,status,written,target,cleanVerified,batteryPercent(this)); } catch(RuntimeException e){ status += " · History unavailable"; }
                     releaseLock();
                     new Handler(Looper.getMainLooper()).post(()->{
                         if(owner==this) {
@@ -102,7 +128,7 @@ public final class WipeService extends Service {
         return START_NOT_STICKY;
     }
     private void releaseLock() { try { if(lock!=null && lock.isHeld()) lock.release(); } catch(RuntimeException ignored) {} }
-    static boolean hasTemporaryFiles(Context c) { File[] list=folder(c).listFiles(); if(list==null) return false; for(File f:list) if(WipeEngine.owned(f)) return true; return false; }
+    static boolean hasTemporaryFiles(Context c) { try{return !cleanupVerified(c);}catch(RuntimeException e){return true;} }
     private Notification notification() {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,WipeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);

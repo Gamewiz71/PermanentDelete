@@ -1,22 +1,28 @@
-# TraceLess 1.2.1
-Formerly PermanentDelete. The Android application ID is intentionally unchanged (`com.permanentdelete.app`) for update compatibility with APKs signed using the same key.
-Native Android source project, Java, no external runtime libraries, no network permission, no ads, no root. Android 8+ (min API 26); compiled configuration API 35. Intended to be compatible with newer Android versions, not tested on a phone.
+# TraceLess 2.0
+
+Formerly PermanentDelete. A free, offline Android free-space privacy utility. No ads, network permission, root requirement, broad storage permission or runtime third-party libraries. Android 8+ (API 26), compile/target API 35. Package ID remains com.permanentdelete.app.
+
+## Features
+- Storage dashboard: occupied, reserved and available space; live battery level and temperature.
+- Pre-flight checks, 256 MiB diagnostic trial, progress, speed and approximate ETA.
+- Single-pass logical writes in private app storage, conservative safety reserve, cancellation and emergency cleanup.
+- Low-impact preference adds a 25 ms delay between written chunks; it is not a guarantee of lower heat or energy.
+- Local history of up to 50 operations, interrupted-operation journal, cleanup verification and user-selected text export.
+- Net device battery percentage change during each recorded operation (not app-specific energy consumption).
+- Light, dark and AMOLED themes, larger text, high-contrast setting, accessible dashboard labels.
+- English and Spanish main interface; some service messages and report content remain English.
+- Privacy and permission explanations.
 
 ## Build
-Open this directory as an existing Gradle project in Android Studio or a compatible Android build environment (JDK 17, Android SDK Platform 35, Gradle 8.9, Android Gradle Plugin 8.7.3). Sync, then Build > Build APK(s), or run `gradle :app:assembleDebug` from the project directory using an installed Gradle 8.9. The output is `app/build/outputs/apk/debug/app-debug.apk`; you may rename it to TraceLess-1.2.1.apk. Gradle wrapper is not bundled. First build may need network access to download Gradle/plugin dependencies. APK not built in the creation environment because the Android SDK and Gradle are missing.
+Use JDK 17, Gradle 8.9, Android SDK 35 and Android Gradle Plugin 8.7.3.
+Run `gradle :app:assembleDebug :app:lintDebug`. CI packages TraceLess-2.0.apk.
+The Android build, emulator compatibility and unsigned APK reproducibility are checked by CI; check Actions for actual results. Debug builds may use different signing keys.
 
-## What's new in 1.2
-- 256 MiB bounded trial to test basic operation before a larger pass.
-- Battery minimum 20%, battery temperature guard at 45°C, Android severe thermal warning guard (API 29+). Safety checks repeat during operation and stop with cleanup if a warning occurs.
-- Average write speed, estimated remaining time and local last-operation summary. The summary records logical bytes, not verified erasure. No telemetry.
-- CI now locates the hosted runner's preinstalled SDK directly; build and device verification remain pending.
+## Safety and limitations
+Back up important files and avoid other storage-heavy activity. The reserve is at least 5 GiB or 10% of the volume, whichever is greater, plus 64 MiB. Concurrent writers and Android cache eviction can affect available storage. Battery and thermal monitoring are best effort. TraceLess does not guarantee physical flash erasure: controller remapping, TRIM, encryption, reserved blocks, other partitions and backups are outside its control. Cleanup verification confirms only that recognized app-owned temporary entries are absent. A trial does not verify data erasure. An interrupted operation's results are recorded as unknown. Do not use it to erase data required to be retained. For ordinary device resale, back up and follow the manufacturer's factory reset procedure.
 
-## Use
-Back up important files. Start one pass, keep the phone charged, and avoid other storage-heavy activity. The app writes random bytes in its private no-backup directory, checking available storage every MiB, then releases the temporary files. A foreground notification and stop action are provided. The safety reserve is the larger of 5 GiB or 10% of the data volume plus 64 MiB. This is a best-effort reserve, not an absolute guarantee against concurrent writes by other apps. If Android kills the process, reopening the app attempts to recover its temporary files. If that fails, use Recover temporary space or clear the app's storage in Android settings. This removes the app's own data only. Android may automatically evict other apps' caches under storage pressure.
+## Testing
+See tests/ for standalone engine tests and emulator smoke tests. The CI matrix targets APIs 26, 29, 33, 35 and 36, subject to system-image availability. Smoke tests cover installation, dashboard controls and restart, not full-capacity writing or Samsung firmware. API 37 and device-specific testing remain pending. See docs/RELEASE.md for signing, additional validation and distribution prerequisites.
 
-## Limits
-This is a logical free-space fill, not a physical NAND sanitization tool. The controller may remap writes; spare areas, blocks held by other apps, trash, backups, cloud copies, other partitions and reserved regions are not targeted. Successful completion means bytes were written and temporary files cleaned up, not that old data is unrecoverable. A single pass is used to limit flash wear. No claim of forensic-proof deletion. For ordinary device resale, back up and use the manufacturer's factory reset procedure. Do not erase data you are required to retain.
-
-## Test the standalone write engine
-`javac -d /tmp/overwrite-test app/src/main/java/com/permanentdelete/app/WipeEngine.java tests/WipeEngineTest.java && java -cp /tmp/overwrite-test com.permanentdelete.app.WipeEngineTest`
-The engine tests simulate reported free space and perform real temporary writes, including a 257 MiB rollover test. See TEST-RESULTS.txt for the results of both suites. Run the extended suite by adding tests/ExtendedWipeEngineTest.java to the javac command and invoking com.permanentdelete.app.ExtendedWipeEngineTest. They do not establish Android compatibility or erasure effectiveness.
+## License
+MIT. See LICENSE. Historical test results in TEST-RESULTS.txt and AUDIT.md refer to version 1.1, not all version 2.0 features.
